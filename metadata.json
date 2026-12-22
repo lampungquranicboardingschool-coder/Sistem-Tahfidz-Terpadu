@@ -1,0 +1,6 @@
+{
+  "name": "Sistem Informasi Tahfidz LQBS",
+  "description": "Aplikasi manajemen pembelajaran Al-Qur'an, tahfidz, tahsin, murojaah, tasmi', ujian hafalan, dan rapor santri SMK IT Lampung Qur'anic Bilingual School.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

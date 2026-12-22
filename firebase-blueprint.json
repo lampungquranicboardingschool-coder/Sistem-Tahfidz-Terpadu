@@ -1,0 +1,515 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Akun pengguna aplikasi dengan peran dan tautan profil",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["super_admin", "kepala_sekolah", "koordinator", "ustadz", "santri", "wali"] },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "linkedStudentIds": { "type": "array" },
+        "halaqahIds": { "type": "array" },
+        "phone": { "type": "string", "maxLength": 30 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Master data santri peserta program tahfidz LQBS",
+      "type": "object",
+      "properties": {
+        "nis": { "type": "string", "maxLength": 30, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nisn": { "type": "string", "maxLength": 30 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Laki-laki", "Perempuan"] },
+        "birthPlaceDate": { "type": "string", "maxLength": 100 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 60 },
+        "educationLevel": { "type": "string", "maxLength": 60 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "parentPhone": { "type": "string", "maxLength": 30 },
+        "entryYear": { "type": "number" },
+        "status": { "type": "string", "enum": ["Aktif", "Nonaktif", "Lulus", "Cuti"] },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "halaqahName": { "type": "string", "maxLength": 100 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "totalJuz": { "type": "number" },
+        "totalPages": { "type": "number" },
+        "totalAyat": { "type": "number" },
+        "totalZiyadahRecords": { "type": "number" },
+        "totalMurojaahRecords": { "type": "number" },
+        "targetStatus": { "type": "string", "enum": ["Belum dimulai", "Sedang berjalan", "Mencapai target", "Melampaui target", "Memerlukan pendampingan"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nis", "fullName", "gender", "className", "status", "halaqahName", "teacherName", "createdAt", "updatedAt"]
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Master data ustaz dan ustazah pembimbing tahfidz",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 30 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Laki-laki", "Perempuan"] },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "position": { "type": "string", "maxLength": 80 },
+        "halaqahIds": { "type": "array" },
+        "studentCount": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "fullName", "gender", "position", "isActive", "createdAt", "updatedAt"]
+    },
+    "SchoolClass": {
+      "title": "SchoolClass",
+      "description": "Master data kelas pendidikan SMK IT LQBS",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "level": { "type": "string", "maxLength": 40 },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "homeroomTeacher": { "type": "string", "maxLength": 120 },
+        "studentCount": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "level", "academicYear", "isActive", "createdAt", "updatedAt"]
+    },
+    "Halaqah": {
+      "title": "Halaqah",
+      "description": "Kelompok halaqah tahfidz dan pembimbing",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "level": { "type": "string", "maxLength": 60 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "schedule": { "type": "string", "maxLength": 160 },
+        "room": { "type": "string", "maxLength": 80 },
+        "targetSummary": { "type": "string", "maxLength": 160 },
+        "studentCount": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "teacherName", "isActive", "createdAt", "updatedAt"]
+    },
+    "Program": {
+      "title": "Program",
+      "description": "Program pembelajaran Al-Qur'an, tahsin, doa, hadis, dan kitab tajwid",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["Tahfidz Al-Qur'an", "Murojaah", "Tahsin", "Hafalan Doa Harian", "Hafalan Hadis", "Pembelajaran Kitab Tajwid"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "targetText": { "type": "string", "maxLength": 200 },
+        "period": { "type": "string", "maxLength": 80 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "participantCount": { "type": "number" },
+        "indicator": { "type": "string", "maxLength": 240 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "period", "isActive", "createdAt", "updatedAt"]
+    },
+    "TahfidzTarget": {
+      "title": "TahfidzTarget",
+      "description": "Target hafalan santri berdasarkan periode",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "periodType": { "type": "string", "enum": ["Harian", "Mingguan", "Bulanan", "Semester", "Tahunan"] },
+        "periodLabel": { "type": "string", "maxLength": 80 },
+        "targetJuz": { "type": "number" },
+        "targetPages": { "type": "number" },
+        "targetAyat": { "type": "number" },
+        "achievedPages": { "type": "number" },
+        "achievedAyat": { "type": "number" },
+        "status": { "type": "string", "enum": ["Belum dimulai", "Sedang berjalan", "Mencapai target", "Melampaui target", "Memerlukan pendampingan"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "studentName", "periodType", "periodLabel", "status", "createdAt", "updatedAt"]
+    },
+    "MemorizationRecord": {
+      "title": "MemorizationRecord",
+      "description": "Catatan setoran hafalan santri",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "time": { "type": "string", "maxLength": 10 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 60 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "halaqahName": { "type": "string", "maxLength": 100 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["Hafalan Baru (Ziyadah)", "Murojaah", "Tasmi'", "Pengulangan Hafalan"] },
+        "surah": { "type": "string", "maxLength": 80 },
+        "juz": { "type": "number" },
+        "page": { "type": "number" },
+        "ayahStart": { "type": "number" },
+        "ayahEnd": { "type": "number" },
+        "ayahCount": { "type": "number" },
+        "category": { "type": "string", "maxLength": 60 },
+        "fluencyScore": { "type": "number" },
+        "tajwidScore": { "type": "number" },
+        "makhrajScore": { "type": "number" },
+        "accuracyScore": { "type": "number" },
+        "adabScore": { "type": "number" },
+        "score": { "type": "number" },
+        "grade": { "type": "string", "enum": ["Sangat Baik", "Baik", "Cukup", "Perlu Perbaikan"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "correctionReason": { "type": "string", "maxLength": 300 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "studentId", "studentName", "type", "surah", "juz", "ayahCount", "score", "grade", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "MurojaahRecord": {
+      "title": "MurojaahRecord",
+      "description": "Catatan khusus kegiatan murojaah santri",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "surah": { "type": "string", "maxLength": 80 },
+        "juz": { "type": "number" },
+        "ayahRange": { "type": "string", "maxLength": 40 },
+        "pageCount": { "type": "number" },
+        "fluency": { "type": "string", "maxLength": 60 },
+        "mistakeNotes": { "type": "string", "maxLength": 400 },
+        "evaluation": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Lancar", "Cukup lancar", "Perlu pengulangan", "Belum mencapai standar"] },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "studentId", "studentName", "surah", "juz", "pageCount", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "TahsinRecord": {
+      "title": "TahsinRecord",
+      "description": "Catatan penilaian materi tahsin",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "score": { "type": "number" },
+        "grade": { "type": "string", "enum": ["Sangat Baik", "Baik", "Cukup", "Perlu Perbaikan"] },
+        "status": { "type": "string", "enum": ["Belum mulai", "Sedang dipelajari", "Selesai", "Lulus evaluasi"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "studentId", "studentName", "topic", "score", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "KitabRecord": {
+      "title": "KitabRecord",
+      "description": "Catatan pembelajaran kitab tajwid Al-Jazari dan Tuhfatul Athfal",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "kitabName": { "type": "string", "enum": ["Kitab Al-Jazari", "Kitab Tuhfatul Athfal"] },
+        "chapter": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["Belum mulai", "Sedang dipelajari", "Selesai", "Lulus evaluasi"] },
+        "evaluation": { "type": "string", "maxLength": 200 },
+        "completionDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "studentId", "studentName", "kitabName", "chapter", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Jadwal dan hasil ujian kenaikan tahfidz",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 60 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "examType": { "type": "string", "maxLength": 100 },
+        "material": { "type": "string", "maxLength": 160 },
+        "target": { "type": "string", "maxLength": 160 },
+        "examinerId": { "type": "string", "maxLength": 128 },
+        "examinerName": { "type": "string", "maxLength": 120 },
+        "fluencyScore": { "type": "number" },
+        "tajwidScore": { "type": "number" },
+        "makhrajScore": { "type": "number" },
+        "accuracyScore": { "type": "number" },
+        "finalScore": { "type": "number" },
+        "status": { "type": "string", "enum": ["Dijadwalkan", "Lulus", "Belum lulus", "Mengulang ujian", "Dijadwalkan ulang"] },
+        "certificateNumber": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "studentId", "studentName", "examType", "material", "examinerName", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "TasmiRecord": {
+      "title": "TasmiRecord",
+      "description": "Jadwal dan hasil tasmi' hafalan santri",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "halaqahId": { "type": "string", "maxLength": 128 },
+        "material": { "type": "string", "maxLength": 160 },
+        "juzCount": { "type": "number" },
+        "examinerId": { "type": "string", "maxLength": 128 },
+        "examinerName": { "type": "string", "maxLength": 120 },
+        "mistakeCount": { "type": "number" },
+        "score": { "type": "number" },
+        "status": { "type": "string", "enum": ["Dijadwalkan", "Lulus", "Belum lulus", "Perlu pengulangan"] },
+        "evaluationNotes": { "type": "string", "maxLength": 500 },
+        "documentationNote": { "type": "string", "maxLength": 300 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "studentId", "studentName", "material", "examinerName", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "TahfidzReport": {
+      "title": "TahfidzReport",
+      "description": "Rapor tahfidz bulanan dan semester santri",
+      "type": "object",
+      "properties": {
+        "periodType": { "type": "string", "enum": ["Bulanan", "Semester"] },
+        "periodLabel": { "type": "string", "maxLength": 80 },
+        "academicYear": { "type": "string", "maxLength": 30 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentOwnerUid": { "type": "string", "maxLength": 128 },
+        "parentUid": { "type": "string", "maxLength": 128 },
+        "className": { "type": "string", "maxLength": 60 },
+        "halaqahName": { "type": "string", "maxLength": 100 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "ziyadahCount": { "type": "number" },
+        "murojaahCount": { "type": "number" },
+        "totalJuz": { "type": "number" },
+        "totalPages": { "type": "number" },
+        "totalAyat": { "type": "number" },
+        "targetStatus": { "type": "string", "maxLength": 60 },
+        "tajwidAvg": { "type": "number" },
+        "makhrajAvg": { "type": "number" },
+        "examSummary": { "type": "string", "maxLength": 240 },
+        "kitabSummary": { "type": "string", "maxLength": 240 },
+        "teacherNotes": { "type": "string", "maxLength": 600 },
+        "recommendation": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Draf", "Terverifikasi", "Diterbitkan"] },
+        "verifiedBy": { "type": "string", "maxLength": 120 },
+        "issuedDate": { "type": "string", "maxLength": 20 },
+        "recordedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["periodType", "periodLabel", "academicYear", "studentId", "studentName", "status", "recordedByUid", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Notifikasi internal jadwal setoran, ujian, target, dan rapor",
+      "type": "object",
+      "properties": {
+        "recipientRole": { "type": "string", "maxLength": 40 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["setoran", "murojaah", "ujian", "tasmi", "target", "rapor", "info"] },
+        "relatedPath": { "type": "string", "maxLength": 60 },
+        "isRead": { "type": "boolean" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "type", "isRead", "createdByUid", "createdAt"]
+    },
+    "AcademicYear": {
+      "title": "AcademicYear",
+      "description": "Tahun ajaran dan semester aktif",
+      "type": "object",
+      "properties": {
+        "yearLabel": { "type": "string", "maxLength": 30 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["yearLabel", "semester", "isActive", "createdAt", "updatedAt"]
+    },
+    "SchoolSettings": {
+      "title": "SchoolSettings",
+      "description": "Konfigurasi sekolah dan penandatangan rapor",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "institutionName": { "type": "string", "maxLength": 160 },
+        "unitName": { "type": "string", "maxLength": 160 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "principalNip": { "type": "string", "maxLength": 60 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "whatsappTemplate": { "type": "string", "maxLength": 800 },
+        "activeAcademicYear": { "type": "string", "maxLength": 30 },
+        "activeSemester": { "type": "string", "maxLength": 20 },
+        "defaultDailyAyatTarget": { "type": "number" },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "seeded": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["schoolName", "institutionName", "activeAcademicYear", "activeSemester", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Catatan audit perubahan dan koreksi data sistem",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "maxLength": 60 },
+        "collectionName": { "type": "string", "maxLength": 60 },
+        "documentId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "collectionName", "documentId", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Profil pengguna dan hak akses role"
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Master data santri"
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/Teacher" },
+      "description": "Master data ustaz dan ustazah"
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/SchoolClass" },
+      "description": "Data kelas pendidikan"
+    },
+    "/halaqah/{halaqahId}": {
+      "schema": { "$ref": "#/entities/Halaqah" },
+      "description": "Kelompok halaqah tahfidz"
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/Program" },
+      "description": "Program tahfidz dan pembelajaran Al-Qur'an"
+    },
+    "/tahfidz_targets/{targetId}": {
+      "schema": { "$ref": "#/entities/TahfidzTarget" },
+      "description": "Target hafalan santri"
+    },
+    "/memorization_records/{recordId}": {
+      "schema": { "$ref": "#/entities/MemorizationRecord" },
+      "description": "Catatan setoran hafalan"
+    },
+    "/murojaah_records/{recordId}": {
+      "schema": { "$ref": "#/entities/MurojaahRecord" },
+      "description": "Catatan khusus murojaah"
+    },
+    "/tahsin_records/{recordId}": {
+      "schema": { "$ref": "#/entities/TahsinRecord" },
+      "description": "Catatan penilaian tahsin"
+    },
+    "/kitab_records/{recordId}": {
+      "schema": { "$ref": "#/entities/KitabRecord" },
+      "description": "Catatan pembelajaran kitab tajwid"
+    },
+    "/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Ujian kenaikan tahfidz"
+    },
+    "/tasmi_records/{recordId}": {
+      "schema": { "$ref": "#/entities/TasmiRecord" },
+      "description": "Catatan tasmi' hafalan"
+    },
+    "/tahfidz_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/TahfidzReport" },
+      "description": "Rapor tahfidz bulanan dan semester"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Notifikasi internal sistem"
+    },
+    "/academic_years/{academicYearId}": {
+      "schema": { "$ref": "#/entities/AcademicYear" },
+      "description": "Tahun ajaran dan semester"
+    },
+    "/school_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SchoolSettings" },
+      "description": "Pengaturan aplikasi dan sekolah"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Log audit perubahan data (append-only)"
+    }
+  }
+}

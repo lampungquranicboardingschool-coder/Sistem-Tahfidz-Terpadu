@@ -1,0 +1,740 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStringBounded(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || isStringBounded(data[key], maxLen);
+    }
+
+    function isOptionalNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptionalArrayBounded(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxLen &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    // Bootstrapped admin & RBAC lookup
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'lampungquranicboardingschool@gmail.com';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userRole() {
+      return hasUserDoc() ? get(userDocPath()).data.role : '';
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedAdmin() || (isVerified() && userRole() == 'super_admin');
+    }
+
+    function isKoordinator() {
+      return isSuperAdmin() || (isVerified() && userRole() == 'koordinator');
+    }
+
+    function isKepala() {
+      return isSuperAdmin() || (isVerified() && userRole() == 'kepala_sekolah');
+    }
+
+    function isUstadz() {
+      return isVerified() && userRole() == 'ustadz';
+    }
+
+    function isStaffWriter() {
+      return isKoordinator() || isUstadz();
+    }
+
+    function isStaffReader() {
+      return isSuperAdmin() || (isSignedIn() && userRole() in ['super_admin', 'kepala_sekolah', 'koordinator', 'ustadz']);
+    }
+
+    // Entity validators
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'role', 'studentId', 'teacherId', 'linkedStudentIds', 'halaqahIds', 'phone', 'isActive', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isStringBounded(data.displayName, 120) &&
+        isStringBounded(data.email, 160) &&
+        data.role in ['super_admin', 'kepala_sekolah', 'koordinator', 'ustadz', 'santri', 'wali'] &&
+        data.isActive is bool &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        isOptionalString(data, 'studentId', 128) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'phone', 30) &&
+        isOptionalArrayBounded(data, 'linkedStudentIds', 20) &&
+        isOptionalArrayBounded(data, 'halaqahIds', 20);
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['nis', 'fullName', 'gender', 'className', 'status', 'halaqahName', 'teacherName', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'nis', 'nisn', 'fullName', 'gender', 'birthPlaceDate', 'classId', 'className',
+          'educationLevel', 'parentName', 'parentPhone', 'entryYear', 'status', 'photoUrl',
+          'halaqahId', 'halaqahName', 'teacherId', 'teacherName', 'ownerUid', 'parentUid',
+          'totalJuz', 'totalPages', 'totalAyat', 'totalZiyadahRecords', 'totalMurojaahRecords',
+          'targetStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.nis, 30) &&
+        isStringBounded(data.fullName, 120) &&
+        data.gender in ['Laki-laki', 'Perempuan'] &&
+        isStringBounded(data.className, 60) &&
+        data.status in ['Aktif', 'Nonaktif', 'Lulus', 'Cuti'] &&
+        isStringBounded(data.halaqahName, 100) &&
+        isStringBounded(data.teacherName, 120) &&
+        isOptionalString(data, 'nisn', 30) &&
+        isOptionalString(data, 'birthPlaceDate', 100) &&
+        isOptionalString(data, 'classId', 128) &&
+        isOptionalString(data, 'educationLevel', 60) &&
+        isOptionalString(data, 'parentName', 120) &&
+        isOptionalString(data, 'parentPhone', 30) &&
+        isOptionalNumber(data, 'entryYear', 1990, 2100) &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'ownerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalNumber(data, 'totalJuz', 0, 30) &&
+        isOptionalNumber(data, 'totalPages', 0, 620) &&
+        isOptionalNumber(data, 'totalAyat', 0, 6500) &&
+        isOptionalNumber(data, 'totalZiyadahRecords', 0, 50000) &&
+        isOptionalNumber(data, 'totalMurojaahRecords', 0, 50000) &&
+        (!( 'targetStatus' in data ) || data.targetStatus in ['Belum dimulai', 'Sedang berjalan', 'Mencapai target', 'Melampaui target', 'Memerlukan pendampingan']);
+    }
+
+    function isValidTeacher(data) {
+      return data.keys().hasAll(['code', 'fullName', 'gender', 'position', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'fullName', 'gender', 'phone', 'email', 'position', 'halaqahIds', 'studentCount', 'isActive', 'userUid', 'createdAt', 'updatedAt']) &&
+        isStringBounded(data.code, 30) &&
+        isStringBounded(data.fullName, 120) &&
+        data.gender in ['Laki-laki', 'Perempuan'] &&
+        isStringBounded(data.position, 80) &&
+        data.isActive is bool &&
+        isOptionalString(data, 'phone', 30) &&
+        isOptionalString(data, 'email', 160) &&
+        isOptionalArrayBounded(data, 'halaqahIds', 20) &&
+        isOptionalNumber(data, 'studentCount', 0, 1000) &&
+        isOptionalString(data, 'userUid', 128);
+    }
+
+    function isValidClass(data) {
+      return data.keys().hasAll(['name', 'level', 'academicYear', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'level', 'academicYear', 'homeroomTeacher', 'studentCount', 'isActive', 'createdAt', 'updatedAt']) &&
+        isStringBounded(data.name, 60) &&
+        isStringBounded(data.level, 40) &&
+        isStringBounded(data.academicYear, 30) &&
+        data.isActive is bool &&
+        isOptionalString(data, 'homeroomTeacher', 120) &&
+        isOptionalNumber(data, 'studentCount', 0, 1000);
+    }
+
+    function isValidHalaqah(data) {
+      return data.keys().hasAll(['name', 'teacherName', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'level', 'teacherId', 'teacherName', 'schedule', 'room', 'targetSummary', 'studentCount', 'isActive', 'createdAt', 'updatedAt']) &&
+        isStringBounded(data.name, 100) &&
+        isStringBounded(data.teacherName, 120) &&
+        data.isActive is bool &&
+        isOptionalString(data, 'level', 60) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'schedule', 160) &&
+        isOptionalString(data, 'room', 80) &&
+        isOptionalString(data, 'targetSummary', 160) &&
+        isOptionalNumber(data, 'studentCount', 0, 500);
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll(['name', 'type', 'period', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'type', 'description', 'targetText', 'period', 'teacherId', 'teacherName', 'participantCount', 'indicator', 'isActive', 'createdAt', 'updatedAt']) &&
+        isStringBounded(data.name, 120) &&
+        data.type in ["Tahfidz Al-Qur'an", 'Murojaah', 'Tahsin', 'Hafalan Doa Harian', 'Hafalan Hadis', 'Pembelajaran Kitab Tajwid'] &&
+        isStringBounded(data.period, 80) &&
+        data.isActive is bool &&
+        isOptionalString(data, 'description', 500) &&
+        isOptionalString(data, 'targetText', 200) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'teacherName', 120) &&
+        isOptionalNumber(data, 'participantCount', 0, 5000) &&
+        isOptionalString(data, 'indicator', 240);
+    }
+
+    function isValidTarget(data) {
+      return data.keys().hasAll(['studentId', 'studentName', 'periodType', 'periodLabel', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['studentId', 'studentName', 'studentOwnerUid', 'parentUid', 'halaqahId', 'teacherId', 'periodType', 'periodLabel', 'targetJuz', 'targetPages', 'targetAyat', 'achievedPages', 'achievedAyat', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        data.periodType in ['Harian', 'Mingguan', 'Bulanan', 'Semester', 'Tahunan'] &&
+        isStringBounded(data.periodLabel, 80) &&
+        data.status in ['Belum dimulai', 'Sedang berjalan', 'Mencapai target', 'Melampaui target', 'Memerlukan pendampingan'] &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalNumber(data, 'targetJuz', 0, 30) &&
+        isOptionalNumber(data, 'targetPages', 0, 620) &&
+        isOptionalNumber(data, 'targetAyat', 0, 6500) &&
+        isOptionalNumber(data, 'achievedPages', 0, 620) &&
+        isOptionalNumber(data, 'achievedAyat', 0, 6500) &&
+        isOptionalString(data, 'notes', 400);
+    }
+
+    function isValidMemorization(data) {
+      return data.keys().hasAll(['date', 'studentId', 'studentName', 'type', 'surah', 'juz', 'ayahCount', 'score', 'grade', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'date', 'time', 'studentId', 'studentName', 'studentOwnerUid', 'parentUid', 'className',
+          'halaqahId', 'halaqahName', 'teacherId', 'teacherName', 'type', 'surah', 'juz', 'page',
+          'ayahStart', 'ayahEnd', 'ayahCount', 'category', 'fluencyScore', 'tajwidScore',
+          'makhrajScore', 'accuracyScore', 'adabScore', 'score', 'grade', 'notes',
+          'correctionReason', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.date, 20) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        data.type in ['Hafalan Baru (Ziyadah)', 'Murojaah', "Tasmi'", 'Pengulangan Hafalan'] &&
+        isStringBounded(data.surah, 80) &&
+        data.juz is number && data.juz >= 1 && data.juz <= 30 &&
+        data.ayahCount is number && data.ayahCount >= 1 && data.ayahCount <= 300 &&
+        data.score is number && data.score >= 0 && data.score <= 100 &&
+        data.grade in ['Sangat Baik', 'Baik', 'Cukup', 'Perlu Perbaikan'] &&
+        isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'time', 10) &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'className', 60) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalString(data, 'halaqahName', 100) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'teacherName', 120) &&
+        isOptionalNumber(data, 'page', 0, 620) &&
+        isOptionalNumber(data, 'ayahStart', 0, 300) &&
+        isOptionalNumber(data, 'ayahEnd', 0, 300) &&
+        isOptionalString(data, 'category', 60) &&
+        isOptionalNumber(data, 'fluencyScore', 0, 100) &&
+        isOptionalNumber(data, 'tajwidScore', 0, 100) &&
+        isOptionalNumber(data, 'makhrajScore', 0, 100) &&
+        isOptionalNumber(data, 'accuracyScore', 0, 100) &&
+        isOptionalNumber(data, 'adabScore', 0, 100) &&
+        isOptionalString(data, 'notes', 600) &&
+        isOptionalString(data, 'correctionReason', 300);
+    }
+
+    function isValidMurojaah(data) {
+      return data.keys().hasAll(['date', 'studentId', 'studentName', 'surah', 'juz', 'pageCount', 'status', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'date', 'studentId', 'studentName', 'studentOwnerUid', 'parentUid', 'halaqahId',
+          'teacherId', 'teacherName', 'surah', 'juz', 'ayahRange', 'pageCount', 'fluency',
+          'mistakeNotes', 'evaluation', 'status', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.date, 20) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        isStringBounded(data.surah, 80) &&
+        data.juz is number && data.juz >= 1 && data.juz <= 30 &&
+        data.pageCount is number && data.pageCount >= 0.25 && data.pageCount <= 60 &&
+        data.status in ['Lancar', 'Cukup lancar', 'Perlu pengulangan', 'Belum mencapai standar'] &&
+        isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'teacherName', 120) &&
+        isOptionalString(data, 'ayahRange', 40) &&
+        isOptionalString(data, 'fluency', 60) &&
+        isOptionalString(data, 'mistakeNotes', 400) &&
+        isOptionalString(data, 'evaluation', 400);
+    }
+
+    function isValidTahsin(data) {
+      return data.keys().hasAll(['date', 'studentId', 'studentName', 'topic', 'score', 'status', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'date', 'studentId', 'studentName', 'studentOwnerUid', 'parentUid', 'halaqahId',
+          'teacherId', 'teacherName', 'topic', 'score', 'grade', 'status', 'notes',
+          'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.date, 20) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        isStringBounded(data.topic, 120) &&
+        data.score is number && data.score >= 0 && data.score <= 100 &&
+        data.status in ['Belum mulai', 'Sedang dipelajari', 'Selesai', 'Lulus evaluasi'] &&
+        isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'teacherName', 120) &&
+        (!( 'grade' in data ) || data.grade in ['Sangat Baik', 'Baik', 'Cukup', 'Perlu Perbaikan']) &&
+        isOptionalString(data, 'notes', 400);
+    }
+
+    function isValidKitab(data) {
+      return data.keys().hasAll(['date', 'studentId', 'studentName', 'kitabName', 'chapter', 'status', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'date', 'studentId', 'studentName', 'studentOwnerUid', 'parentUid', 'halaqahId',
+          'teacherId', 'teacherName', 'kitabName', 'chapter', 'status', 'evaluation',
+          'completionDate', 'notes', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.date, 20) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        data.kitabName in ['Kitab Al-Jazari', 'Kitab Tuhfatul Athfal'] &&
+        isStringBounded(data.chapter, 140) &&
+        data.status in ['Belum mulai', 'Sedang dipelajari', 'Selesai', 'Lulus evaluasi'] &&
+        isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalString(data, 'teacherId', 128) &&
+        isOptionalString(data, 'teacherName', 120) &&
+        isOptionalString(data, 'evaluation', 200) &&
+        isOptionalString(data, 'completionDate', 20) &&
+        isOptionalString(data, 'notes', 400);
+    }
+
+    function isValidExam(data) {
+      return data.keys().hasAll(['date', 'studentId', 'studentName', 'examType', 'material', 'examinerName', 'status', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'date', 'studentId', 'studentName', 'studentOwnerUid', 'parentUid', 'className',
+          'halaqahId', 'examType', 'material', 'target', 'examinerId', 'examinerName',
+          'fluencyScore', 'tajwidScore', 'makhrajScore', 'accuracyScore', 'finalScore',
+          'status', 'certificateNumber', 'notes', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.date, 20) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        isStringBounded(data.examType, 100) &&
+        isStringBounded(data.material, 160) &&
+        isStringBounded(data.examinerName, 120) &&
+        data.status in ['Dijadwalkan', 'Lulus', 'Belum lulus', 'Mengulang ujian', 'Dijadwalkan ulang'] &&
+        isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'className', 60) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalString(data, 'target', 160) &&
+        isOptionalString(data, 'examinerId', 128) &&
+        isOptionalNumber(data, 'fluencyScore', 0, 100) &&
+        isOptionalNumber(data, 'tajwidScore', 0, 100) &&
+        isOptionalNumber(data, 'makhrajScore', 0, 100) &&
+        isOptionalNumber(data, 'accuracyScore', 0, 100) &&
+        isOptionalNumber(data, 'finalScore', 0, 100) &&
+        isOptionalString(data, 'certificateNumber', 80) &&
+        isOptionalString(data, 'notes', 500);
+    }
+
+    function isValidTasmi(data) {
+      return data.keys().hasAll(['date', 'studentId', 'studentName', 'material', 'examinerName', 'status', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'date', 'studentId', 'studentName', 'studentOwnerUid', 'parentUid', 'halaqahId',
+          'material', 'juzCount', 'examinerId', 'examinerName', 'mistakeCount', 'score',
+          'status', 'evaluationNotes', 'documentationNote', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isStringBounded(data.date, 20) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        isStringBounded(data.material, 160) &&
+        isStringBounded(data.examinerName, 120) &&
+        data.status in ['Dijadwalkan', 'Lulus', 'Belum lulus', 'Perlu pengulangan'] &&
+        isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'halaqahId', 128) &&
+        isOptionalNumber(data, 'juzCount', 0, 30) &&
+        isOptionalString(data, 'examinerId', 128) &&
+        isOptionalNumber(data, 'mistakeCount', 0, 500) &&
+        isOptionalNumber(data, 'score', 0, 100) &&
+        isOptionalString(data, 'evaluationNotes', 500) &&
+        isOptionalString(data, 'documentationNote', 300);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['periodType', 'periodLabel', 'academicYear', 'studentId', 'studentName', 'status', 'recordedByUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'periodType', 'periodLabel', 'academicYear', 'studentId', 'studentName', 'studentOwnerUid',
+          'parentUid', 'className', 'halaqahName', 'teacherName', 'ziyadahCount', 'murojaahCount',
+          'totalJuz', 'totalPages', 'totalAyat', 'targetStatus', 'tajwidAvg', 'makhrajAvg',
+          'examSummary', 'kitabSummary', 'teacherNotes', 'recommendation', 'status', 'verifiedBy',
+          'issuedDate', 'recordedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.periodType in ['Bulanan', 'Semester'] &&
+        isStringBounded(data.periodLabel, 80) &&
+        isStringBounded(data.academicYear, 30) &&
+        isStringBounded(data.studentId, 128) &&
+        isStringBounded(data.studentName, 120) &&
+        data.status in ['Draf', 'Terverifikasi', 'Diterbitkan'] &&
+        isValidId(data.recordedByUid) &&
+        isOptionalString(data, 'studentOwnerUid', 128) &&
+        isOptionalString(data, 'parentUid', 128) &&
+        isOptionalString(data, 'className', 60) &&
+        isOptionalString(data, 'halaqahName', 100) &&
+        isOptionalString(data, 'teacherName', 120) &&
+        isOptionalNumber(data, 'ziyadahCount', 0, 50000) &&
+        isOptionalNumber(data, 'murojaahCount', 0, 50000) &&
+        isOptionalNumber(data, 'totalJuz', 0, 30) &&
+        isOptionalNumber(data, 'totalPages', 0, 620) &&
+        isOptionalNumber(data, 'totalAyat', 0, 6500) &&
+        isOptionalString(data, 'targetStatus', 60) &&
+        isOptionalNumber(data, 'tajwidAvg', 0, 100) &&
+        isOptionalNumber(data, 'makhrajAvg', 0, 100) &&
+        isOptionalString(data, 'examSummary', 240) &&
+        isOptionalString(data, 'kitabSummary', 240) &&
+        isOptionalString(data, 'teacherNotes', 600) &&
+        isOptionalString(data, 'recommendation', 600) &&
+        isOptionalString(data, 'verifiedBy', 120) &&
+        isOptionalString(data, 'issuedDate', 20);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'type', 'isRead', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['recipientRole', 'recipientUid', 'title', 'message', 'type', 'relatedPath', 'isRead', 'createdByUid', 'createdAt']) &&
+        isStringBounded(data.title, 160) &&
+        isStringBounded(data.message, 500) &&
+        data.type in ['setoran', 'murojaah', 'ujian', 'tasmi', 'target', 'rapor', 'info'] &&
+        data.isRead is bool &&
+        isValidId(data.createdByUid) &&
+        isOptionalString(data, 'recipientRole', 40) &&
+        isOptionalString(data, 'recipientUid', 128) &&
+        isOptionalString(data, 'relatedPath', 60);
+    }
+
+    function isValidAcademicYear(data) {
+      return data.keys().hasAll(['yearLabel', 'semester', 'isActive', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['yearLabel', 'semester', 'startDate', 'endDate', 'isActive', 'createdAt', 'updatedAt']) &&
+        isStringBounded(data.yearLabel, 30) &&
+        data.semester in ['Ganjil', 'Genap'] &&
+        data.isActive is bool &&
+        isOptionalString(data, 'startDate', 20) &&
+        isOptionalString(data, 'endDate', 20);
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['schoolName', 'institutionName', 'activeAcademicYear', 'activeSemester', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'schoolName', 'institutionName', 'unitName', 'address', 'phone', 'email',
+          'principalName', 'principalNip', 'coordinatorName', 'whatsappTemplate',
+          'activeAcademicYear', 'activeSemester', 'defaultDailyAyatTarget', 'logoUrl',
+          'seeded', 'updatedAt'
+        ]) &&
+        isStringBounded(data.schoolName, 160) &&
+        isStringBounded(data.institutionName, 160) &&
+        isStringBounded(data.activeAcademicYear, 30) &&
+        isStringBounded(data.activeSemester, 20) &&
+        isOptionalString(data, 'unitName', 160) &&
+        isOptionalString(data, 'address', 300) &&
+        isOptionalString(data, 'phone', 40) &&
+        isOptionalString(data, 'email', 160) &&
+        isOptionalString(data, 'principalName', 120) &&
+        isOptionalString(data, 'principalNip', 60) &&
+        isOptionalString(data, 'coordinatorName', 120) &&
+        isOptionalString(data, 'whatsappTemplate', 800) &&
+        isOptionalNumber(data, 'defaultDailyAyatTarget', 1, 200) &&
+        isOptionalString(data, 'logoUrl', 500) &&
+        (!( 'seeded' in data ) || data.seeded is bool);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'collectionName', 'documentId', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'collectionName', 'documentId', 'summary', 'reason', 'createdAt']) &&
+        isValidId(data.actorUid) &&
+        isStringBounded(data.actorName, 120) &&
+        isStringBounded(data.actorRole, 40) &&
+        isStringBounded(data.action, 60) &&
+        isStringBounded(data.collectionName, 60) &&
+        isStringBounded(data.documentId, 128) &&
+        isStringBounded(data.summary, 400) &&
+        isOptionalString(data, 'reason', 300);
+    }
+
+    // Health check endpoint doc
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // 1. Users (PII protected)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isSuperAdmin() || isKoordinator() || isKepala());
+      allow list: if isSignedIn() && (isSuperAdmin() || isKoordinator() || isKepala() || resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId) && isVerified() && isValidUser(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (userId == request.auth.uid && incoming().uid == request.auth.uid && isBootstrappedAdmin() && incoming().role == 'super_admin') ||
+          (userId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'santri') ||
+          (isSuperAdmin() && incoming().uid == userId)
+        );
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isSuperAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().isActive == existing().isActive &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'phone', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // 2. Students
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isSignedIn() && (isStaffReader() || existing().ownerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.ownerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(studentId) && isKoordinator() && isValidStudent(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(studentId) && isValidStudent(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isKoordinator() ||
+          (isUstadz() && incoming().diff(existing()).affectedKeys().hasOnly(['totalJuz', 'totalPages', 'totalAyat', 'totalZiyadahRecords', 'totalMurojaahRecords', 'targetStatus', 'updatedAt']))
+        );
+      allow delete: if isValidId(studentId) && isSuperAdmin();
+    }
+
+    // 3. Teachers
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId) && isSignedIn() && isStaffReader();
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.isActive == true);
+      allow create: if isValidId(teacherId) && isKoordinator() && isValidTeacher(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(teacherId) && isKoordinator() && isValidTeacher(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(teacherId) && isSuperAdmin();
+    }
+
+    // 4. Classes
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isSignedIn();
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.isActive == true);
+      allow create: if isValidId(classId) && isKoordinator() && isValidClass(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(classId) && isKoordinator() && isValidClass(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(classId) && isSuperAdmin();
+    }
+
+    // 5. Halaqah
+    match /halaqah/{halaqahId} {
+      allow get: if isValidId(halaqahId) && isSignedIn();
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.isActive == true);
+      allow create: if isValidId(halaqahId) && isKoordinator() && isValidHalaqah(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(halaqahId) && isKoordinator() && isValidHalaqah(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(halaqahId) && isSuperAdmin();
+    }
+
+    // 6. Programs
+    match /programs/{programId} {
+      allow get: if isValidId(programId) && isSignedIn();
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.isActive == true);
+      allow create: if isValidId(programId) && isKoordinator() && isValidProgram(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(programId) && isKoordinator() && isValidProgram(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(programId) && isSuperAdmin();
+    }
+
+    // 7. Tahfidz Targets
+    match /tahfidz_targets/{targetId} {
+      allow get: if isValidId(targetId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(targetId) && isStaffWriter() && isValidTarget(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(targetId) && isStaffWriter() && isValidTarget(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(targetId) && isKoordinator();
+    }
+
+    // 8. Memorization Records (Setoran)
+    match /memorization_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(recordId) && isStaffWriter() && isValidMemorization(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId) && isStaffWriter() && isValidMemorization(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (isKoordinator() || incoming().recordedByUid == existing().recordedByUid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'time', 'type', 'surah', 'juz', 'page', 'ayahStart', 'ayahEnd', 'ayahCount',
+          'category', 'fluencyScore', 'tajwidScore', 'makhrajScore', 'accuracyScore', 'adabScore',
+          'score', 'grade', 'notes', 'correctionReason', 'updatedAt'
+        ]);
+      allow delete: if isValidId(recordId) && isSuperAdmin();
+    }
+
+    // 9. Murojaah Records
+    match /murojaah_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(recordId) && isStaffWriter() && isValidMurojaah(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId) && isStaffWriter() && isValidMurojaah(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'surah', 'juz', 'ayahRange', 'pageCount', 'fluency', 'mistakeNotes', 'evaluation', 'status', 'updatedAt']);
+      allow delete: if isValidId(recordId) && isSuperAdmin();
+    }
+
+    // 10. Tahsin Records
+    match /tahsin_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(recordId) && isStaffWriter() && isValidTahsin(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId) && isStaffWriter() && isValidTahsin(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'topic', 'score', 'grade', 'status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(recordId) && isSuperAdmin();
+    }
+
+    // 11. Kitab Records
+    match /kitab_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(recordId) && isStaffWriter() && isValidKitab(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId) && isStaffWriter() && isValidKitab(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'kitabName', 'chapter', 'status', 'evaluation', 'completionDate', 'notes', 'updatedAt']);
+      allow delete: if isValidId(recordId) && isSuperAdmin();
+    }
+
+    // 12. Exams
+    match /exams/{examId} {
+      allow get: if isValidId(examId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(examId) && isStaffWriter() && isValidExam(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(examId) && isStaffWriter() && isValidExam(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'examType', 'material', 'target', 'examinerId', 'examinerName', 'fluencyScore', 'tajwidScore', 'makhrajScore', 'accuracyScore', 'finalScore', 'status', 'certificateNumber', 'notes', 'updatedAt']);
+      allow delete: if isValidId(examId) && isSuperAdmin();
+    }
+
+    // 13. Tasmi Records
+    match /tasmi_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(recordId) && isStaffWriter() && isValidTasmi(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(recordId) && isStaffWriter() && isValidTasmi(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'material', 'juzCount', 'examinerId', 'examinerName', 'mistakeCount', 'score', 'status', 'evaluationNotes', 'documentationNote', 'updatedAt']);
+      allow delete: if isValidId(recordId) && isSuperAdmin();
+    }
+
+    // 14. Tahfidz Reports (Rapor)
+    match /tahfidz_reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (isStaffReader() || existing().studentOwnerUid == request.auth.uid || existing().parentUid == request.auth.uid);
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.studentOwnerUid == request.auth.uid || resource.data.parentUid == request.auth.uid);
+      allow create: if isValidId(reportId) && isStaffWriter() && isValidReport(incoming()) &&
+        incoming().recordedByUid == request.auth.uid &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(reportId) && isStaffWriter() && isValidReport(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'periodLabel', 'ziyadahCount', 'murojaahCount', 'totalJuz', 'totalPages', 'totalAyat',
+          'targetStatus', 'tajwidAvg', 'makhrajAvg', 'examSummary', 'kitabSummary', 'teacherNotes',
+          'recommendation', 'status', 'verifiedBy', 'issuedDate', 'updatedAt'
+        ]);
+      allow delete: if isValidId(reportId) && isSuperAdmin();
+    }
+
+    // 15. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (isStaffReader() || existing().recipientUid == request.auth.uid || existing().recipientRole == userRole() || existing().recipientRole == 'semua');
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.recipientUid == request.auth.uid || resource.data.recipientRole == 'semua');
+      allow create: if isValidId(notificationId) && isStaffWriter() && isValidNotification(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isVerified() && isValidNotification(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']) &&
+        (isStaffReader() || existing().recipientUid == request.auth.uid || existing().recipientRole == 'semua');
+      allow delete: if isValidId(notificationId) && isKoordinator();
+    }
+
+    // 16. Academic Years
+    match /academic_years/{academicYearId} {
+      allow get: if isValidId(academicYearId) && isSignedIn();
+      allow list: if isSignedIn() && (isStaffReader() || resource.data.isActive == true);
+      allow create: if isValidId(academicYearId) && isSuperAdmin() && isValidAcademicYear(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(academicYearId) && isSuperAdmin() && isValidAcademicYear(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(academicYearId) && isSuperAdmin();
+    }
+
+    // 17. School Settings
+    match /school_settings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn() && isStaffReader();
+      allow create: if isValidId(settingId) && isSuperAdmin() && isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isSuperAdmin() && isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 18. Audit Logs (Append-only)
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isKepala();
+      allow list: if isKepala();
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isStaffWriter();
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
